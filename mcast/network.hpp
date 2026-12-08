@@ -1,34 +1,40 @@
 #ifndef NETWORK_HPP
 #define NETWORK_HPP
 
-#include <sys/socket.h>
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <unistd.h>
-#include <sys/epoll.h>
-#include <fcntl.h>
+#include <openssl/evp.h>
 
-#include <vector>
+#include <memory>
+#include <optional>
 #include <string>
-#include <cstddef>
+
+struct EvpKeyDeleter {
+    void operator()(EVP_PKEY* key) const {
+        EVP_PKEY_free(key);
+    }
+};
+
+struct ApiResponse {
+    long statusCode = 0;
+    std::string body;
+};
 
 class NetworkManager {
 public:
     NetworkManager();
     ~NetworkManager();
-    
-    bool addMulticast(const char* mcast_ip, const char* mcast_port, const char* local_ip);
-    bool setupEpoll();
-    ssize_t poll(char* buf, std::size_t max_len, int& out_fd);
-    void cleanup();
-    
-    bool isReady() const { return epoll_ready_; }
-    const std::vector<int>& getSockets() const { return sockets_; }
+
+    bool loadPrivateKey(const std::string& keyPath);
+    std::optional<std::string> signText(const std::string& text) const;
+
+    std::optional<ApiResponse> sendApiRequest(
+        const std::string& method,
+        const std::string& path,
+        const std::string& body,
+        const std::string& apiKeyId
+    );
 
 private:
-    std::vector<int> sockets_;
-    int epoll_fd_;
-    bool epoll_ready_;
+    std::unique_ptr<EVP_PKEY, EvpKeyDeleter> privateKey_;
 };
 
 #endif // NETWORK_HPP

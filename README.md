@@ -8,6 +8,7 @@ Modules:
 - Network:
     - Register to a group and listen to a multicast network (address based, NASDAQ, CME) for market data via UDP
     - Kalshi uses WebSockets, so we won't need to implement multicast listening
+    - g++ -std=c++20 mcast/network.cpp test/test.cpp -lcrypto -lcurl -o network_test
 - Market Data Handler: 
     - Takes in data from the exchange
         - SNAPSHOT:
