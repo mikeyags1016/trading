@@ -2,13 +2,43 @@
 
 - Market Making Trading Strat on Kalshi
 
+## Building
+
+Run `make` to build the module DLLs in `dll/`, the `network_test.exe` test
+program, and the `trade_app.exe` WebSocket client. Run `make trade_app` to build
+only the app. The network module and test require OpenSSL and libcurl
+development libraries. WebSocket support requires libcurl 7.86.0 or newer.
+Override `CXX`, `CXXFLAGS`, or `NETWORK_LIBS` when needed.
+
+The network module keeps REST calls available for REST-only endpoints and also
+supports an authenticated Kalshi WebSocket connection. After loading the
+private key, call `connectWebSocket(apiKeyId)` (or pass `true` for the demo
+environment), use `sendWebSocketMessage` to send protocol messages such as
+subscriptions, and call `receiveWebSocketMessage` to read server messages.
+Receiving waits indefinitely by default; pass a timeout in milliseconds, or
+`0` to poll without waiting. Close the connection with `closeWebSocket`.
+
+For example, after loading the private key:
+
+```cpp
+NetworkManager network;
+if (!network.loadPrivateKey(keyPath)
+        || !network.connectWebSocket(apiKeyId)) {
+    return 1;
+}
+network.sendWebSocketMessage(
+    R"({"id":1,"cmd":"subscribe","params":{"channels":["ticker"]}})"
+);
+const auto update = network.receiveWebSocketMessage(5000);
+```
+
 Modules:
 - Templates:
     -   Holding data structures for orders, market data, etc
 - Network:
     - Register to a group and listen to a multicast network (address based, NASDAQ, CME) for market data via UDP
     - Kalshi uses WebSockets, so we won't need to implement multicast listening
-    - g++ -std=c++20 mcast/network.cpp test/test.cpp -lcrypto -lcurl -o network_test
+    - `make network_test`
 - Market Data Handler: 
     - Takes in data from the exchange
         - SNAPSHOT:

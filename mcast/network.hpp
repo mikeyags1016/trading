@@ -1,6 +1,7 @@
 #ifndef NETWORK_HPP
 #define NETWORK_HPP
 
+#include <curl/curl.h>
 #include <openssl/evp.h>
 
 #include <memory>
@@ -33,8 +34,16 @@ public:
         const std::string& apiKeyId
     );
 
+    bool connectWebSocket(const std::string& apiKeyId, bool useDemo = false);
+    bool sendWebSocketMessage(const std::string& message);
+    std::optional<std::string> receiveWebSocketMessage(long timeoutMs = -1);
+    void closeWebSocket();
+    bool isWebSocketConnected() const;
+
 private:
     std::unique_ptr<EVP_PKEY, EvpKeyDeleter> privateKey_;
+    CURL* webSocket_ = nullptr;
+    std::string pendingWebSocketMessage_;
 };
 
 #endif // NETWORK_HPP
