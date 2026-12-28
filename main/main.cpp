@@ -1,17 +1,55 @@
 #include "main.hpp"
 
-#include <csignal>
 #include <cstdlib>
 #include <iostream>
+#include <regex>
 #include <utility>
+#include <vector>
 
 namespace {
 
-volatile std::sig_atomic_t shutdownRequested = 0;
+const std::string marketSeriesTicker = "KXFEDDECISION";
 
-void handleInterrupt(int)
+std::optional<std::vector<std::string>> getOpenMarketTickers(
+    NetworkManager& network,
+    const std::string& apiKeyId
+)
 {
-    shutdownRequested = 1;
+    const auto response = network.sendApiRequest(
+        "GET",
+        "/trade-api/v2/markets?series_ticker=" + marketSeriesTicker
+            + "&status=open&limit=1000",
+        "",
+        apiKeyId
+    );
+    if (!response) {
+        return std::nullopt;
+    }
+    if (response->statusCode != 200) {
+        std::cerr << "Unable to list open " << marketSeriesTicker
+                  << " markets (HTTP " << response->statusCode << ").\n";
+        return std::nullopt;
+    }
+
+    const std::regex tickerPattern(
+        R"regex("ticker"\s*:\s*"([A-Z0-9.-]+)")regex"
+    );
+    std::vector<std::string> tickers;
+    for (std::sregex_iterator match(
+             response->body.begin(),
+             response->body.end(),
+             tickerPattern), end;
+         match != end;
+         ++match) {
+        tickers.push_back((*match)[1].str());
+    }
+
+    if (tickers.empty()) {
+        std::cerr << "No open markets found for " << marketSeriesTicker
+                  << ".\n";
+        return std::nullopt;
+    }
+    return tickers;
 }
 
 }
@@ -24,48 +62,48 @@ TradingApp::TradingApp(std::string keyPath, std::string apiKeyId)
 
 int TradingApp::run()
 {
-    if (shutdownRequested) {
-        return 0;
-    }
     if (!network_.loadPrivateKey(keyPath_)) {
         return 1;
     }
-    if (!network_.connectWebSocket(apiKeyId_)) {
-        return 1;
-    }
-    if (shutdownRequested) {
-        network_.closeWebSocket();
-        return 0;
-    }
-
-    const std::string subscription =
-        R"({"id":1,"cmd":"subscribe","params":{"channels":["ticker"]}})";
-    if (!network_.sendWebSocketMessage(subscription)) {
+    const auto marketTickers = getOpenMarketTickers(network_, apiKeyId_);
+    if (!marketTickers) {
         return 1;
     }
 
-    std::cout << "Subscribed to all ticker updates. Press Ctrl+C to stop.\n";
-    while (!shutdownRequested && network_.isWebSocketConnected()) {
-        const std::optional<std::string> message =
-            network_.receiveWebSocketMessage(500);
-        if (!message) {
-            if (shutdownRequested) {
-                break;
-            }
-            if (network_.isWebSocketConnected()) {
-                continue;
-            }
-            std::cerr << "WebSocket connection closed or receive failed.\n";
-            return 1;
+    // Store open markets in the fed_markets map for later use.
+    for (const auto& ticker : *marketTickers) {
+        fed_markets[ticker] =
+            Market{
+                MarketData{ticker, marketSeriesTicker, "", "", "open", "", 0},
+                OrderBookInst{}
+            };
+    }
+
+    // Fetch and print the raw REST order-book response for each open market.
+    int result = 0;
+    for (const auto& [key, market] : fed_markets) {
+        const auto response = network_.sendApiRequest(
+            "GET",
+            "/trade-api/v2/markets/" + market.data.ticker + "/orderbook",
+            "",
+            apiKeyId_
+        );
+        if (!response) {
+            result = 1;
+            continue;
         }
-        std::cout << *message << '\n';
-    }
+        if (response->statusCode != 200) {
+            std::cerr << "Unable to get order book for " << key
+                      << " (HTTP " << response->statusCode << "): "
+                      << response->body << '\n';
+            result = 1;
+            continue;
+        }
 
-    network_.closeWebSocket();
-    if (shutdownRequested) {
-        std::cout << "WebSocket closed.\n";
+        std::cout << "Order book API response for " << key << ":\n"
+                  << response->body << "\n\n";
     }
-    return 0;
+    return result;
 }
 
 int main()
@@ -76,11 +114,6 @@ int main()
     if (!keyPath || !apiKeyId) {
         std::cerr
             << "Set KALSHI_PRIVATE_KEY_PATH and KALSHI_API_KEY_ID\n";
-        return 1;
-    }
-
-    if (std::signal(SIGINT, handleInterrupt) == SIG_ERR) {
-        std::cerr << "Unable to install Ctrl+C handler.\n";
         return 1;
     }
 

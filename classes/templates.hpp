@@ -1,59 +1,35 @@
 #ifndef TEMPLATES_HPP
 #define TEMPLATES_HPP
 
+#include <cstdint>
+#include <functional>
+#include <map>
 #include <string>
-
-namespace trading {
-
-enum class OrderSide {
-	Buy,
-	Sell
-};
-
-enum class OrderType {
-	Market,
-	Limit
-};
-
-struct Instrument {
-	std::string symbol;
-	std::string exchange;
-	std::string currency;
-};
+#include <unordered_map>
 
 struct MarketData {
-	Instrument instrument;
-	double bid;
-	double ask;
-	double last;
-	long long timestamp_ns;
+    std::string ticker;
+    std::string event_ticker;
+
+    std::string title;
+    std::string subtitle;
+
+    std::string status;
+    std::string close_time;
+
+    int volume_24h = 0;
 };
 
-struct OrderIntent {
-	Instrument instrument;
-	OrderSide side;
-	OrderType type;
-	int quantity;
-	double limit_price;
+struct PriceLevel {
+    std::int64_t quantityCenti = 0;
 };
 
-bool is_valid_instrument(const Instrument& instrument);
-bool is_valid_market_data(const MarketData& market_data);
-bool is_valid_order_intent(const OrderIntent& intent);
-bool same_instrument(const Instrument& left, const Instrument& right);
+struct OrderBook {
+    std::map<int, PriceLevel, std::greater<int>> yes_bids;
+    std::map<int, PriceLevel, std::greater<int>> no_bids;
 
-class IbkrAdapter {
-public:
-	virtual ~IbkrAdapter() {}
-
-	virtual bool connect(const std::string& host, int port, int client_id) = 0;
-	virtual void disconnect() = 0;
-	virtual bool is_connected() const = 0;
-	virtual bool subscribe_market_data(const Instrument& instrument) = 0;
-	virtual bool submit_order(const OrderIntent& intent, int& broker_order_id) = 0;
-	virtual bool cancel_order(int broker_order_id) = 0;
+    std::uint64_t sequence = 0;
+    bool initialized = false;
 };
-
-} // namespace trading
 
 #endif // TEMPLATES_HPP
