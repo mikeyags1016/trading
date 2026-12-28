@@ -42,8 +42,8 @@ network_test.exe: mcast/network.cpp mcast/network.hpp test/test.cpp
 
 trade_app: trade_app.exe
 
-trade_app.exe: main/main.cpp main/main.hpp mcast/network.cpp mcast/network.hpp
-	$(CXX) $(CXXFLAGS) -o $@ main/main.cpp mcast/network.cpp $(NETWORK_LIBS)
+trade_app.exe: main/main.cpp main/main.hpp mcast/network.cpp mcast/network.hpp orderbook/order_book.cpp orderbook/order_book.hpp classes/templates.hpp
+	$(CXX) $(CXXFLAGS) -o $@ main/main.cpp orderbook/order_book.cpp mcast/network.cpp $(NETWORK_LIBS)
 
 clean:
 	$(RM) $(DLLS) network_test network_test.exe trade_app.exe

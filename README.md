@@ -27,7 +27,7 @@ if (!network.loadPrivateKey(keyPath)
     return 1;
 }
 network.sendWebSocketMessage(
-    R"({"id":1,"cmd":"subscribe","params":{"channels":["ticker"]}})"
+    R"({"id":1,"cmd":"subscribe","params":{"channels":["ticker"],"market_tickers":["KXFEDDECISION-28JAN-H0"]}})"
 );
 const auto update = network.receiveWebSocketMessage(5000);
 ```

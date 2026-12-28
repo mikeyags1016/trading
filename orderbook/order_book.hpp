@@ -3,13 +3,14 @@
 
 #include "../classes/templates.hpp"
 
-class OrderBook {
+class OrderBookInst {
 public:
-	OrderBook() = default;
+    bool updateOrderBook(const std::string& message);
 
-	void updateOrderBook(const std::string& message);
+    const OrderBook& returnOrderBook() const;
 
-	
+private:
+    OrderBook orderbook_;
 };
 
 #endif // ORDER_BOOK_HPP
