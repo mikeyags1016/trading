@@ -2,6 +2,7 @@
 
 #include <csignal>
 #include <cstdlib>
+#include <iomanip>
 #include <iostream>
 #include <limits>
 #include <regex>
@@ -57,6 +58,30 @@ bool getJsonUnsignedField(
         value = value * 10 + digit;
     }
     return true;
+}
+
+void printOrderBook(const std::string& ticker, const OrderBook& orderBook)
+{
+    const auto printSide = [](
+        const char* side,
+        const std::map<int, PriceLevel, std::greater<int>>& levels
+    ) {
+        std::cout << "  " << side << " bids:\n";
+        if (levels.empty()) {
+            std::cout << "    (empty)\n";
+            return;
+        }
+        for (const auto& [priceCents, level] : levels) {
+            std::cout << "    $" << std::fixed << std::setprecision(2)
+                      << priceCents / 100.0 << " : "
+                      << level.quantityCenti / 100.0 << '\n';
+        }
+    };
+
+    std::cout << "\nOrder book for " << ticker
+              << " (sequence " << orderBook.sequence << "):\n";
+    printSide("YES", orderBook.yes_bids);
+    printSide("NO", orderBook.no_bids);
 }
 
 std::optional<std::vector<std::string>> getOpenMarketTickers(
@@ -211,14 +236,17 @@ int TradingApp::run()
             return 1;
         }
 
-        // if (!market->second.orderBook.updateOrderBook(*message)) {
-        //     std::cerr << "Unable to update order book for " << ticker << ".\n";
-        //     return 1;
-        // }
+        if (!market->second.orderBook.updateOrderBook(*message)) {
+            std::cerr << "Unable to update order book for " << ticker << ".\n";
+            return 1;
+        }
 
         lastSequence = sequence;
         haveSequence = true;
-        std::cout << *message << '\n';
+        printOrderBook(
+            ticker,
+            market->second.orderBook.returnOrderBook()
+        );
     }
 
     network_.closeWebSocket();
