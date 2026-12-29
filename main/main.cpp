@@ -1,14 +1,63 @@
 #include "main.hpp"
 
+#include <csignal>
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <regex>
 #include <utility>
 #include <vector>
 
 namespace {
 
+volatile std::sig_atomic_t shutdownRequested = 0;
 const std::string marketSeriesTicker = "KXFEDDECISION";
+
+void handleInterrupt(int)
+{
+    shutdownRequested = 1;
+}
+
+bool getJsonStringField(
+    const std::string& json,
+    const std::string& field,
+    std::string& value
+)
+{
+    const std::regex pattern(
+        "\"" + field + R"regex("\s*:\s*"([^"\\]*)")regex"
+    );
+    std::smatch match;
+    if (!std::regex_search(json, match, pattern)) {
+        return false;
+    }
+    value = match[1].str();
+    return true;
+}
+
+bool getJsonUnsignedField(
+    const std::string& json,
+    const std::string& field,
+    std::uint64_t& value
+)
+{
+    const std::regex pattern("\"" + field + R"("\s*:\s*([0-9]+))");
+    std::smatch match;
+    if (!std::regex_search(json, match, pattern)) {
+        return false;
+    }
+
+    value = 0;
+    for (char character : match[1].str()) {
+        const unsigned int digit =
+            static_cast<unsigned int>(character - '0');
+        if (value > (std::numeric_limits<std::uint64_t>::max() - digit) / 10) {
+            return false;
+        }
+        value = value * 10 + digit;
+    }
+    return true;
+}
 
 std::optional<std::vector<std::string>> getOpenMarketTickers(
     NetworkManager& network,
@@ -79,31 +128,104 @@ int TradingApp::run()
             };
     }
 
-    // Fetch and print the raw REST order-book response for each open market.
-    int result = 0;
-    for (const auto& [key, market] : fed_markets) {
-        const auto response = network_.sendApiRequest(
-            "GET",
-            "/trade-api/v2/markets/" + market.data.ticker + "/orderbook",
-            "",
-            apiKeyId_
-        );
-        if (!response) {
-            result = 1;
+    if (!network_.connectWebSocket(apiKeyId_)) {
+        return 1;
+    }
+    if (shutdownRequested) {
+        network_.closeWebSocket();
+        return 0;
+    }
+
+    std::string subscription =
+        R"({"id":1,"cmd":"subscribe","params":{"channels":["orderbook_delta"],"market_tickers":[)";
+    for (std::size_t i = 0; i < marketTickers->size(); ++i) {
+        if (i > 0) {
+            subscription += ',';
+        }
+        subscription += '"' + (*marketTickers)[i] + '"';
+    }
+    subscription += "]}}";
+    if (!network_.sendWebSocketMessage(subscription)) {
+        return 1;
+    }
+
+    std::cout << "Subscribed to orderbook updates for "
+              << marketTickers->size() << " open " << marketSeriesTicker
+              << " markets. Press Ctrl+C to stop.\n";
+
+    std::uint64_t lastSequence = 0;
+    bool haveSequence = false;
+    while (!shutdownRequested && network_.isWebSocketConnected()) {
+        const auto message = network_.receiveWebSocketMessage(500);
+        if (!message) {
+            if (shutdownRequested) {
+                break;
+            }
+            if (network_.isWebSocketConnected()) {
+                continue;
+            }
+            std::cerr << "WebSocket connection closed or receive failed.\n";
+            return 1;
+        }
+
+        std::string type;
+        if (!getJsonStringField(*message, "type", type)) {
+            std::cerr << "Received a WebSocket message without a type.\n";
+            return 1;
+        }
+        if (type == "subscribed") {
+            std::cout << *message << '\n';
             continue;
         }
-        if (response->statusCode != 200) {
-            std::cerr << "Unable to get order book for " << key
-                      << " (HTTP " << response->statusCode << "): "
-                      << response->body << '\n';
-            result = 1;
+        if (type == "error") {
+            std::cerr << "WebSocket subscription error: "
+                      << *message << '\n';
+            return 1;
+        }
+        if (type != "orderbook_snapshot" && type != "orderbook_delta") {
+            std::cout << *message << '\n';
             continue;
         }
 
-        std::cout << "Order book API response for " << key << ":\n"
-                  << response->body << "\n\n";
+        std::string ticker;
+        if (!getJsonStringField(*message, "market_ticker", ticker)) {
+            std::cerr << "Order book message has no market ticker.\n";
+            return 1;
+        }
+        const auto market = fed_markets.find(ticker);
+        if (market == fed_markets.end()) {
+            std::cerr << "Received an update for unsubscribed market "
+                      << ticker << ".\n";
+            return 1;
+        }
+
+        std::uint64_t sequence = 0;
+        if (!getJsonUnsignedField(*message, "seq", sequence)) {
+            std::cerr << "Order book message has no valid sequence number.\n";
+            return 1;
+        }
+        if (haveSequence && sequence != lastSequence + 1) {
+            std::cerr << "Order book message sequence gap: expected "
+                      << lastSequence + 1 << ", received " << sequence
+                      << ". Restart the subscription to resynchronize.\n";
+            return 1;
+        }
+
+        // if (!market->second.orderBook.updateOrderBook(*message)) {
+        //     std::cerr << "Unable to update order book for " << ticker << ".\n";
+        //     return 1;
+        // }
+
+        lastSequence = sequence;
+        haveSequence = true;
+        std::cout << *message << '\n';
     }
-    return result;
+
+    network_.closeWebSocket();
+    if (shutdownRequested) {
+        std::cout << "WebSocket closed.\n";
+    }
+    return 0;
 }
 
 int main()
@@ -114,6 +236,11 @@ int main()
     if (!keyPath || !apiKeyId) {
         std::cerr
             << "Set KALSHI_PRIVATE_KEY_PATH and KALSHI_API_KEY_ID\n";
+        return 1;
+    }
+
+    if (std::signal(SIGINT, handleInterrupt) == SIG_ERR) {
+        std::cerr << "Unable to install Ctrl+C handler.\n";
         return 1;
     }
 
