@@ -1,11 +1,16 @@
 #include "main.hpp"
 
 #include <csignal>
+#include <algorithm>
+#include <cctype>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <limits>
 #include <regex>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -13,6 +18,88 @@ namespace {
 
 volatile std::sig_atomic_t shutdownRequested = 0;
 const std::string marketSeriesTicker = "KXFEDDECISION";
+
+bool parseDemoValue(std::string value, bool& useDemo)
+{
+    const auto notSpace = [](unsigned char character) {
+        return !std::isspace(character);
+    };
+    const auto first = std::find_if(value.begin(), value.end(), notSpace);
+    const auto last = std::find_if(value.rbegin(), value.rend(), notSpace).base();
+    if (first >= last) {
+        return false;
+    }
+    value = std::string(first, last);
+    std::transform(value.begin(), value.end(), value.begin(),
+        [](unsigned char character) {
+            return static_cast<char>(std::tolower(character));
+        });
+
+    if (value == "true") {
+        useDemo = true;
+        return true;
+    }
+    if (value == "false") {
+        useDemo = false;
+        return true;
+    }
+    return false;
+}
+
+std::optional<bool> loadAndSaveDemoMode()
+{
+    const char* environmentValue = std::getenv("DEMO");
+    bool useDemo = true;
+    if (environmentValue) {
+        if (!parseDemoValue(environmentValue, useDemo)) {
+            std::cerr << "DEMO must be set to true or false.\n";
+            return std::nullopt;
+        }
+    } else {
+        std::ifstream config("config.ini");
+        if (config) {
+            std::string line;
+            bool foundDemo = false;
+            while (std::getline(config, line)) {
+                if (!line.empty() && line.back() == '\r') {
+                    line.pop_back();
+                }
+                if (line.empty() || line[0] == '#') {
+                    continue;
+                }
+                const std::size_t separator = line.find('=');
+                if (separator == std::string::npos
+                        || line.substr(0, separator) != "DEMO"
+                        || foundDemo
+                        || !parseDemoValue(line.substr(separator + 1), useDemo)) {
+                    std::cerr << "Invalid config.ini; expected one DEMO=true "
+                                 "or DEMO=false setting.\n";
+                    return std::nullopt;
+                }
+                foundDemo = true;
+            }
+            if (!foundDemo) {
+                std::cerr << "config.ini is missing its DEMO setting.\n";
+                return std::nullopt;
+            }
+        } else if (std::filesystem::exists("config.ini")) {
+            std::cerr << "Unable to read config.ini.\n";
+            return std::nullopt;
+        }
+    }
+
+    std::ofstream config("config.ini", std::ios::trunc);
+    if (!config) {
+        std::cerr << "Unable to save DEMO mode to config.ini.\n";
+        return std::nullopt;
+    }
+    config << "DEMO=" << (useDemo ? "true" : "false") << '\n';
+    if (!config) {
+        std::cerr << "Failed writing DEMO mode to config.ini.\n";
+        return std::nullopt;
+    }
+    return useDemo;
+}
 
 void handleInterrupt(int)
 {
@@ -128,9 +215,15 @@ std::optional<std::vector<std::string>> getOpenMarketTickers(
 
 }
 
-TradingApp::TradingApp(std::string keyPath, std::string apiKeyId)
-    : keyPath_(std::move(keyPath)),
-      apiKeyId_(std::move(apiKeyId))
+TradingApp::TradingApp(
+    std::string keyPath,
+    std::string apiKeyId,
+    bool useDemo
+)
+    : network_(useDemo),
+      keyPath_(std::move(keyPath)),
+      apiKeyId_(std::move(apiKeyId)),
+      useDemo_(useDemo)
 {
 }
 
@@ -176,7 +269,8 @@ int TradingApp::run()
 
     std::cout << "Subscribed to orderbook updates for "
               << marketTickers->size() << " open " << marketSeriesTicker
-              << " markets. Press Ctrl+C to stop.\n";
+              << " markets in " << (useDemo_ ? "DEMO" : "PRODUCTION")
+              << " mode. Press Ctrl+C to stop.\n";
 
     std::uint64_t lastSequence = 0;
     bool haveSequence = false;
@@ -258,6 +352,11 @@ int TradingApp::run()
 
 int main()
 {
+    const auto useDemo = loadAndSaveDemoMode();
+    if (!useDemo) {
+        return 1;
+    }
+
     const char* keyPath = std::getenv("KALSHI_PRIVATE_KEY_PATH");
     const char* apiKeyId = std::getenv("KALSHI_API_KEY_ID");
 
@@ -272,6 +371,6 @@ int main()
         return 1;
     }
 
-    TradingApp app(keyPath, apiKeyId);
+    TradingApp app(keyPath, apiKeyId, *useDemo);
     return app.run();
 }

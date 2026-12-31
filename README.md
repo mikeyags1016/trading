@@ -10,10 +10,15 @@ only the app. The network module and test require OpenSSL and libcurl
 development libraries. WebSocket support requires libcurl 7.86.0 or newer.
 Override `CXX`, `CXXFLAGS`, or `NETWORK_LIBS` when needed.
 
+The app uses demo mode by default. Set `DEMO=true` or `DEMO=false` to choose
+the environment; the selected value is saved in the local, git-ignored
+`config.ini` file and is used by both REST and WebSocket requests. When `DEMO`
+is not set, the app reads the saved value. Production REST order requests are
+blocked by the network client.
+
 The network module keeps REST calls available for REST-only endpoints and also
 supports an authenticated Kalshi WebSocket connection. After loading the
-private key, call `connectWebSocket(apiKeyId)` (or pass `true` for the demo
-environment), use `sendWebSocketMessage` to send protocol messages such as
+private key, call `connectWebSocket(apiKeyId)`, use `sendWebSocketMessage` to send protocol messages such as
 subscriptions, and call `receiveWebSocketMessage` to read server messages.
 Receiving waits indefinitely by default; pass a timeout in milliseconds, or
 `0` to poll without waiting. Close the connection with `closeWebSocket`.

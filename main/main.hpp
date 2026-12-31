@@ -15,7 +15,7 @@ struct Market {
 
 class TradingApp {
 public:
-    TradingApp(std::string keyPath, std::string apiKeyId);
+    TradingApp(std::string keyPath, std::string apiKeyId, bool useDemo);
 
     int run();
 
@@ -24,6 +24,7 @@ private:
 
     std::string keyPath_;
     std::string apiKeyId_;
+    bool useDemo_;
 
     std::unordered_map<std::string, Market> fed_markets;
 };
