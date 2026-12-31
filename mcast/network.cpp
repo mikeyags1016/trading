@@ -125,7 +125,8 @@ int waitForSocket(CURL* curl, bool writable, long timeoutMs)
 
 }
 
-NetworkManager::NetworkManager()
+NetworkManager::NetworkManager(bool useDemo)
+    : useDemo_(useDemo)
 {
     curl_global_init(CURL_GLOBAL_DEFAULT);
 }
@@ -242,14 +243,24 @@ std::optional<ApiResponse> NetworkManager::sendApiRequest(
         return std::nullopt;
     }
 
+    const std::string normalizedMethod = toUpper(method);
+    const std::string signingPath = path.substr(0, path.find('?'));
+    const std::string orderPath = "/trade-api/v2/portfolio/orders";
+    if (!useDemo_
+            && normalizedMethod != "GET"
+            && signingPath.compare(0, orderPath.size(), orderPath) == 0
+            && (signingPath.size() == orderPath.size()
+                || signingPath[orderPath.size()] == '/')) {
+        std::cerr << "Error: Order requests are disabled in production mode.\n";
+        return std::nullopt;
+    }
+
     const std::string timestamp = std::to_string(
         std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::system_clock::now().time_since_epoch()
         ).count()
     );
 
-    const std::string normalizedMethod = toUpper(method);
-    const std::string signingPath = path.substr(0, path.find('?'));
     const std::string signingText =
         timestamp + normalizedMethod + signingPath;
 
@@ -265,7 +276,9 @@ std::optional<ApiResponse> NetworkManager::sendApiRequest(
         return std::nullopt;
     }
 
-    const std::string url = "https://api.elections.kalshi.com" + path;
+    const std::string url = (useDemo_
+        ? "https://demo-api.kalshi.co"
+        : "https://api.elections.kalshi.com") + path;
     std::string responseBody;
 
     curl_slist* headers = nullptr;
@@ -315,8 +328,7 @@ std::optional<ApiResponse> NetworkManager::sendApiRequest(
 }
 
 bool NetworkManager::connectWebSocket(
-    const std::string& apiKeyId,
-    bool useDemo
+    const std::string& apiKeyId
 )
 {
     if (!privateKey_) {
@@ -373,7 +385,7 @@ bool NetworkManager::connectWebSocket(
         headers = updatedHeaders;
     }
 
-    const std::string url = useDemo
+    const std::string url = useDemo_
         ? "wss://external-api-ws.demo.kalshi.co" + path
         : "wss://external-api-ws.kalshi.com" + path;
     char errorBuffer[CURL_ERROR_SIZE] = {};

@@ -21,7 +21,7 @@ struct ApiResponse {
 
 class NetworkManager {
 public:
-    NetworkManager();
+    explicit NetworkManager(bool useDemo = true);
     ~NetworkManager();
 
     bool loadPrivateKey(const std::string& keyPath);
@@ -34,7 +34,7 @@ public:
         const std::string& apiKeyId
     );
 
-    bool connectWebSocket(const std::string& apiKeyId, bool useDemo = false);
+    bool connectWebSocket(const std::string& apiKeyId);
     bool sendWebSocketMessage(const std::string& message);
     std::optional<std::string> receiveWebSocketMessage(long timeoutMs = -1);
     void closeWebSocket();
@@ -42,6 +42,7 @@ public:
 
 private:
     std::unique_ptr<EVP_PKEY, EvpKeyDeleter> privateKey_;
+    bool useDemo_;
     CURL* webSocket_ = nullptr;
     std::string pendingWebSocketMessage_;
 };

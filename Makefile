@@ -9,7 +9,8 @@ DLLS := \
 	$(DLL_DIR)/mcast.dll \
 	$(DLL_DIR)/orderbook.dll \
 	$(DLL_DIR)/risk_system.dll \
-	$(DLL_DIR)/strategy.dll
+	$(DLL_DIR)/strategy.dll \
+	$(DLL_DIR)/send_order.dll
 
 .PHONY: all dlls clean network_test trade_app
 
@@ -34,6 +35,9 @@ $(DLL_DIR)/risk_system.dll: risk_system/risk_system.cpp risk_system/risk_system.
 
 $(DLL_DIR)/strategy.dll: strategy/strategy.cpp strategy/strategy.hpp classes/templates.cpp classes/templates.hpp | $(DLL_DIR)
 	$(CXX) $(CXXFLAGS) $(DLL_LDFLAGS) -o $@ strategy/strategy.cpp classes/templates.cpp
+
+$(DLL_DIR)/send_order.dll: order_manager/send_order.cpp order_manager/send_order.hpp classes/templates.cpp classes/templates.hpp | $(DLL_DIR)
+	$(CXX) $(CXXFLAGS) $(DLL_LDFLAGS) -o $@ order_manager/send_order.cpp classes/templates.cpp
 
 network_test: network_test.exe
 
