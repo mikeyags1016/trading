@@ -1,7 +1,17 @@
 CXX ?= g++
 CXXFLAGS ?= -std=c++20 -Wall -Wextra -pedantic
-DLL_LDFLAGS ?= -shared -Wl,--export-all-symbols
-NETWORK_LIBS ?= -lcrypto -lcurl -lws2_32
+#DLL_LDFLAGS ?= -shared -Wl,--export-dynamic
+#NETWORK_LIBS ?= -lcrypto -lcurl -lws2_32
+
+ifeq ($(OS),Windows_NT)
+	DLL_LDFLAGS ?= -shared -Wl,--export-all-symbols
+	NETWORK_LIBS ?= -lcrypto -lcurl -lws2_32
+	APP_LDFLAGS ?=
+else
+	DLL_LDFLAGS ?= -shared -fPIC
+	NETWORK_LIBS ?= -lcrypto -lcurl
+	APP_LDFLAGS ?= -rdynamic
+endif
 
 DLL_DIR := dll
 DLLS := \
@@ -38,12 +48,12 @@ $(DLL_DIR)/strategy.dll: strategy/strategy.cpp strategy/strategy.hpp classes/tem
 network_test: network_test.exe
 
 network_test.exe: mcast/network.cpp mcast/network.hpp test/test.cpp
-	$(CXX) $(CXXFLAGS) -o $@ mcast/network.cpp test/test.cpp $(NETWORK_LIBS)
+	$(CXX) $(CXXFLAGS) $(APP_LDFLAGS) -o $@ mcast/network.cpp test/test.cpp $(NETWORK_LIBS)
 
 trade_app: trade_app.exe
 
 trade_app.exe: main/main.cpp main/main.hpp mcast/network.cpp mcast/network.hpp orderbook/order_book.cpp orderbook/order_book.hpp classes/templates.hpp
-	$(CXX) $(CXXFLAGS) -o $@ main/main.cpp orderbook/order_book.cpp mcast/network.cpp $(NETWORK_LIBS)
+	$(CXX) $(CXXFLAGS) $(APP_LDFLAGS) -o $@ main/main.cpp orderbook/order_book.cpp mcast/network.cpp $(NETWORK_LIBS)
 
 clean:
 	$(RM) $(DLLS) network_test network_test.exe trade_app.exe
