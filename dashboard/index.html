@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1017">
+  <title>Kalshi Order Book Dashboard</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/dashboard.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Kalshi order book dashboard home">
+        <span class="brand-mark">K</span>
+        <span>
+          <strong>Market Desk</strong>
+          <small>Federal rates · KXFEDDECISION</small>
+        </span>
+      </a>
+      <div class="topbar-meta">
+        <span id="environment" class="environment">WAITING</span>
+        <span id="connection" class="connection"><i></i> Connecting</span>
+      </div>
+    </header>
+
+    <section class="intro">
+      <div>
+        <p class="eyebrow">LIVE MARKET MONITOR</p>
+        <h1>Order books &amp; positions</h1>
+        <p class="subhead">Market depth and account exposure for each tracked ticker.</p>
+      </div>
+      <div class="updated">
+        <span class="eyebrow">LAST APP SYNC</span>
+        <strong id="updated-at">Waiting for app data</strong>
+        <small id="positions-updated-at">Positions not loaded</small>
+      </div>
+    </section>
+
+    <section class="summary-grid" aria-label="Account summary">
+      <article class="summary-card">
+        <span class="metric-label">Tracked markets</span>
+        <strong id="tracked-count" class="metric-value">—</strong>
+        <small>Open tickers in this series</small>
+      </article>
+      <article class="summary-card">
+        <span class="metric-label">Open positions</span>
+        <strong id="position-count" class="metric-value">—</strong>
+        <small>Non-zero net contracts</small>
+      </article>
+      <article class="summary-card">
+        <span class="metric-label">Realized P&amp;L</span>
+        <strong id="realized-total" class="metric-value">—</strong>
+        <small>Reported by Kalshi · before fees</small>
+      </article>
+      <article class="summary-card">
+        <span class="metric-label">Cost exposure</span>
+        <strong id="exposure-total" class="metric-value">—</strong>
+        <small>Remaining-position cost basis</small>
+      </article>
+      <article class="summary-card">
+        <span class="metric-label">Fees paid</span>
+        <strong id="fees-total" class="metric-value">—</strong>
+        <small>Reported by Kalshi</small>
+      </article>
+    </section>
+
+    <section class="toolbar" aria-label="Market filters">
+      <div>
+        <h2>Markets <span id="visible-count">0</span></h2>
+        <p>Order-book snapshots followed by live price-level deltas.</p>
+      </div>
+      <div class="filters">
+        <label class="search">
+          <span class="sr-only">Filter tickers</span>
+          <input id="ticker-filter" type="search" placeholder="Filter tickers…">
+        </label>
+        <label class="toggle">
+          <input id="positions-only" type="checkbox">
+          <span>Positions only</span>
+        </label>
+      </div>
+    </section>
+
+    <div id="notice" class="notice" role="status">
+      Start the trading app to load market data.
+    </div>
+    <section id="markets" class="market-grid" aria-live="polite"></section>
+
+    <footer>
+      <span>Unrealized P&amp;L is intentionally left unimplemented.</span>
+      <span>Dashboard is local-only · 127.0.0.1</span>
+    </footer>
+  </main>
+</body>
+</html>
